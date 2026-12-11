@@ -1,7 +1,7 @@
 ---
 name: cfdi-poliza-skill
 description: Map supported normalized Mexican CFDI invoice JSON to illustrative balanced journal rows for review.
-version: 2.0.0
+version: 0.1.0
 author: Pedro Abadía
 license: proprietary
 tags: [mexico, cfdi, contabilidad, poliza, facturas]
@@ -25,14 +25,19 @@ does not yet define contract, POD, claim or CV extraction.
 
 1. Validate the JSON against the schema with format checking enabled. Unknown
    facts must remain null; an empty tax array asserts no such taxes. Do not
-   insert accounting conclusions into the extraction.
+   insert accounting conclusions into the extraction. If validation fails,
+   stop, report each schema error with its JSON path, and do not run the mapper.
 2. Run `python scripts/mapper.py <invoice.json>`. On any validation or
    unsupported-input error, stop and report it; do not emit a final póliza.
    The mapper's supported subset and limitations are documented in the
    [contract guide](references/invoice-contract.md).
-3. Present the CSV rows and balance result. Explain that the default accounts
+3. Present the CSV rows and balance result. If debits and credits do not
+   balance, or the balance cannot be computed, do not present the rows as a
+   final póliza. Report the imbalance and the mapper output, and stop.
+   Explain that the default accounts
    in [cuentas.md](references/cuentas.md), tax treatment, and payment status
-   require review. The mapper creates a supplier credit for both PUE and PPD;
+   require review. For both PUE and PPD, the mapper credits the supplier
+   payable account (Proveedores) and does not record any payment.
    PUE does not establish that payment occurred. Do not claim ERP import
    compatibility, payment, SAT validation, or global duplicate checking.
    `scripts/batch.py` can flag duplicate UUIDs within a single local batch;

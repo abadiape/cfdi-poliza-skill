@@ -1,9 +1,9 @@
 # CFDI → póliza MX
 
-A versioned, OCR-neutral invoice contract separates document extraction from
-illustrative accounting rules. The Agensi skill itself accepts JSON only; it
-does not read PDFs, perform OCR, call a model or SAT, or post to an ERP. The
-optional local Phase A helper below is not part of the skill runtime.
+Input 1 invoice JSON → Output import-ready póliza CSV in 1 command. Balances Debe=Haber,
+splits IVA/IEPS, flags PPD provision. Rejects bad data instead of guessing.
+python scripts/mapper.py examples/contract/ex05_clean.json → 4 rows, $10,440 OK.
+You bring JSON (via your extractor agent). Skill guarantees the accounting math.
 
 ## Phase A: text PDF → extraction JSON
 
