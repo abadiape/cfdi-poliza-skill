@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "document_type": "invoice",
+  "source": {"document_id": "example-03", "extractor": "synthetic example"},
+  "invoice": {
+    "folio": "APS-6109",
+    "issue_date": "2025-11-20",
+    "issuer": {"rfc": "APS200511TX7", "name": "ALIMENTOS PROCESADOS DEL SUR"},
+    "receiver": {"rfc": null, "name": null},
+    "cfdi": {
+      "version": "4.0", "uuid": "30000000-0000-4000-8000-000000000007",
+      "document_type": "I", "payment_method": "PUE", "payment_form": "28", "usage": "G03"
+    },
+    "currency": "MXN",
+    "amounts": {"subtotal": "26300.00", "discount": "0.00", "total": "30780.00"},
+    "tax_transfers": [
+      {"code": "002", "amount": "4208.00", "rate": "0.160000"},
+      {"code": "003", "amount": "272.00"}
+    ],
+    "tax_withholdings": [],
+    "line_items": null
+  }
+}

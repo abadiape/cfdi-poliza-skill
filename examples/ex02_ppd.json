@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "document_type": "invoice",
+  "source": {"document_id": "example-02", "extractor": "synthetic example"},
+  "invoice": {
+    "folio": "LB-44571",
+    "issue_date": "2025-11-08",
+    "issuer": {"rfc": "LBA210203AB3", "name": "LOGISTICA BAJIO S DE RL"},
+    "receiver": {"rfc": null, "name": null},
+    "cfdi": {
+      "version": "4.0", "uuid": "20000000-0000-4000-8000-000000000001",
+      "document_type": "I", "payment_method": "PPD", "payment_form": "99", "usage": "G03"
+    },
+    "currency": "MXN",
+    "amounts": {"subtotal": "23020.00", "discount": "0.00", "total": "26703.20"},
+    "tax_transfers": [{"code": "002", "amount": "3683.20", "rate": "0.160000"}],
+    "tax_withholdings": [],
+    "line_items": null
+  }
+}

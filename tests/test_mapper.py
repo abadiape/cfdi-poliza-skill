@@ -1,0 +1,125 @@
+import contextlib
+import csv
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from decimal import Decimal
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+from mapper import MappingError, SCHEMA_PATH, main, map_one
+
+
+def example(name="ex01_estandar.json"):
+    with (ROOT / "examples" / name).open(encoding="utf-8") as file:
+        return json.load(file)
+
+
+class MapperTests(unittest.TestCase):
+    def test_schema_and_examples(self):
+        with SCHEMA_PATH.open(encoding="utf-8") as file:
+            Draft202012Validator.check_schema(json.load(file))
+        for name, total in (("ex01_estandar.json", "15718.00"),
+                            ("ex02_ppd.json", "26703.20"),
+                            ("ex03_ieps.json", "30780.00")):
+            with self.subTest(name=name):
+                rows, report = map_one(example(name))
+                self.assertEqual(report["debe"], Decimal(total))
+                self.assertEqual(report["haber"], Decimal(total))
+                self.assertEqual(sum(r[6] for r in rows if isinstance(r[6], Decimal)),
+                                 sum(r[7] for r in rows if isinstance(r[7], Decimal)))
+                if "ppd" in name:
+                    self.assertIn("pendiente", rows[-1][-1])
+                if "ieps" in name:
+                    self.assertTrue(any(row[4] == "1185-001" for row in rows))
+
+    def test_discount_is_subtracted_once(self):
+        doc = example()
+        doc["invoice"]["amounts"].update(discount="100.00", total="15618.00")
+        rows, _ = map_one(doc)
+        self.assertEqual(rows[0][6], Decimal("13450.00"))
+
+    def test_zero_taxes_and_extension(self):
+        doc = example()
+        doc["invoice"]["tax_transfers"] = []
+        doc["invoice"]["amounts"]["total"] = "13550.00"
+        doc["extensions"] = {"erp.example": {"vendor_id": "42"}}
+        rows, _ = map_one(doc)
+        self.assertEqual(len(rows), 2)
+
+    def test_unknown_and_unsupported_fields_fail(self):
+        cases = [
+            ("unknown discount", lambda i: i["amounts"].update(discount=None)),
+            ("unknown transfers", lambda i: i.update(tax_transfers=None)),
+            ("unknown withholdings", lambda i: i.update(tax_withholdings=None)),
+            ("unknown method", lambda i: i["cfdi"].update(payment_method=None)),
+            ("foreign currency", lambda i: i.update(currency="USD")),
+            ("credit note", lambda i: i["cfdi"].update(document_type="E")),
+            ("withholding", lambda i: i.update(tax_withholdings=[{"code": "001", "amount": "1.00"}])),
+            ("unknown tax", lambda i: i.update(tax_transfers=[{"code": None, "amount": "1.00"}])),
+            ("other tax", lambda i: i.update(tax_transfers=[{"code": "001", "amount": "1.00"}])),
+            ("fractional cents", lambda i: i["amounts"].update(subtotal="13550.001")),
+            ("total mismatch", lambda i: i["amounts"].update(total="15717.99")),
+            ("invalid date", lambda i: i.update(issue_date="2025-02-30")),
+            ("invalid rfc", lambda i: i["issuer"].update(rfc="BAD")),
+            ("invalid uuid", lambda i: i["cfdi"].update(uuid="not-a-uuid")),
+            ("float amount", lambda i: i["amounts"].update(total=15718.0)),
+        ]
+        for name, change in cases:
+            with self.subTest(name=name):
+                doc = example()
+                change(doc["invoice"])
+                with self.assertRaises(MappingError):
+                    map_one(doc)
+
+    def test_flat_input_is_rejected(self):
+        with self.assertRaises(MappingError):
+            map_one({"folio": "123", "total": 100})
+        doc = example()
+        doc["schema_version"] = "2.0.0"
+        with self.assertRaises(MappingError):
+            map_one(doc)
+
+    def test_failure_does_not_emit_csv(self):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            status = main(["mapper.py", str(ROOT / "examples" / "missing.json")])
+        self.assertEqual(status, 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("Error:", stderr.getvalue())
+
+        doc = example()
+        doc["invoice"]["cfdi"]["payment_method"] = None
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "invalid.json"
+            path.write_text(json.dumps(doc), encoding="utf-8")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                status = main(["mapper.py", str(path)])
+        self.assertEqual(status, 1)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("payment_method", stderr.getvalue())
+
+    def test_example_csv_matches_cli(self):
+        for stem in ("ex01_estandar", "ex02_ppd", "ex03_ieps"):
+            with self.subTest(stem=stem):
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / "scripts" / "mapper.py"),
+                     str(ROOT / "examples" / f"{stem}.json")],
+                    capture_output=True, text=True, encoding="utf-8", check=True,
+                )
+                with (ROOT / "examples" / f"{stem}_poliza.csv").open(
+                    encoding="utf-8", newline=""
+                ) as file:
+                    expected = list(csv.reader(file))
+                self.assertEqual(list(csv.reader(io.StringIO(result.stdout))), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

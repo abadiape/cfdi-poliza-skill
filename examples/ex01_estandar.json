@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0.0",
+  "document_type": "invoice",
+  "source": {"document_id": "example-01", "extractor": "synthetic example"},
+  "invoice": {
+    "folio": "FAC-2025-1841",
+    "issue_date": "2025-11-02",
+    "issuer": {"rfc": "CNO150420JK1", "name": "COMERCIALIZADORA DEL NORTE SA DE CV"},
+    "receiver": {"rfc": null, "name": null},
+    "cfdi": {
+      "version": "4.0", "uuid": "100CFECA-3B37-5DEF-AFB9-D6E464956891",
+      "document_type": "I", "payment_method": "PUE", "payment_form": "03", "usage": "G03"
+    },
+    "currency": "MXN",
+    "amounts": {"subtotal": "13550.00", "discount": "0.00", "total": "15718.00"},
+    "tax_transfers": [{"code": "002", "amount": "2168.00", "rate": "0.160000"}],
+    "tax_withholdings": [],
+    "line_items": null
+  }
+}

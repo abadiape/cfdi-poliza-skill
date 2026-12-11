@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Invoice extraction contract 1.0.0",
+  "description": "Extracted facts only, not accounting conclusions or proof of CFDI authenticity.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "document_type", "source", "invoice"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "document_type": {"const": "invoice"},
+    "source": {"$ref": "#/$defs/source"},
+    "invoice": {"$ref": "#/$defs/invoice"},
+    "evidence": {
+      "description": "Evidence keyed by RFC 6901 JSON Pointer to a value in this document.",
+      "type": "object",
+      "propertyNames": {"pattern": "^/"},
+      "additionalProperties": {
+        "type": "array",
+        "items": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "extensions": {"$ref": "#/$defs/extensions"}
+  },
+  "$defs": {
+    "nullableText": {"type": ["string", "null"], "minLength": 1},
+    "money": {
+      "description": "Nonnegative decimal string in the invoice currency; null means unknown.",
+      "oneOf": [
+        {"type": "string", "pattern": "^(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$"},
+        {"type": "null"}
+      ]
+    },
+    "extensions": {
+      "description": "Integration-specific values, grouped by owner namespace.",
+      "type": "object",
+      "additionalProperties": {"type": "object"}
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["document_id"],
+      "properties": {
+        "document_id": {"type": "string", "minLength": 1},
+        "media_type": {"$ref": "#/$defs/nullableText"},
+        "sha256": {"oneOf": [{"type": "string", "pattern": "^[a-fA-F0-9]{64}$"}, {"type": "null"}]},
+        "extractor": {"$ref": "#/$defs/nullableText"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "page": {"type": ["integer", "null"], "minimum": 1},
+        "text": {"type": ["string", "null"]},
+        "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "location": {
+          "description": "Provider-specific location, grouped by owner namespace.",
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "rfc"],
+      "properties": {
+        "name": {"$ref": "#/$defs/nullableText"},
+        "rfc": {"$ref": "#/$defs/nullableText"},
+        "tax_regime": {"$ref": "#/$defs/nullableText"},
+        "postal_code": {"$ref": "#/$defs/nullableText"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "tax": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "amount"],
+      "properties": {
+        "code": {"$ref": "#/$defs/nullableText"},
+        "amount": {"$ref": "#/$defs/money"},
+        "base": {"$ref": "#/$defs/money"},
+        "factor": {"$ref": "#/$defs/nullableText"},
+        "rate": {"$ref": "#/$defs/money"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "lineItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "quantity", "unit_price", "amount"],
+      "properties": {
+        "description": {"$ref": "#/$defs/nullableText"},
+        "quantity": {"$ref": "#/$defs/money"},
+        "unit_price": {"$ref": "#/$defs/money"},
+        "amount": {"$ref": "#/$defs/money"},
+        "discount": {"$ref": "#/$defs/money"},
+        "product_service_code": {"$ref": "#/$defs/nullableText"},
+        "unit_code": {"$ref": "#/$defs/nullableText"},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    },
+    "invoice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["folio", "issue_date", "issuer", "receiver", "cfdi", "currency",
+                   "amounts", "tax_transfers", "tax_withholdings", "line_items"],
+      "properties": {
+        "folio": {"$ref": "#/$defs/nullableText"},
+        "series": {"$ref": "#/$defs/nullableText"},
+        "issue_date": {"oneOf": [{"type": "string", "format": "date"}, {"type": "null"}]},
+        "issue_datetime": {"$ref": "#/$defs/nullableText"},
+        "issuer": {"$ref": "#/$defs/party"},
+        "receiver": {"$ref": "#/$defs/party"},
+        "cfdi": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "uuid", "document_type", "payment_method", "payment_form", "usage"],
+          "properties": {
+            "version": {"$ref": "#/$defs/nullableText"},
+            "uuid": {"oneOf": [{"type": "string", "format": "uuid"}, {"type": "null"}]},
+            "document_type": {"$ref": "#/$defs/nullableText"},
+            "payment_method": {"$ref": "#/$defs/nullableText"},
+            "payment_form": {"$ref": "#/$defs/nullableText"},
+            "usage": {"$ref": "#/$defs/nullableText"},
+            "extensions": {"$ref": "#/$defs/extensions"}
+          }
+        },
+        "currency": {"oneOf": [{"type": "string", "pattern": "^[A-Z]{3}$"}, {"type": "null"}]},
+        "exchange_rate": {"$ref": "#/$defs/money"},
+        "amounts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["subtotal", "discount", "total"],
+          "properties": {
+            "subtotal": {"$ref": "#/$defs/money"},
+            "discount": {"$ref": "#/$defs/money"},
+            "total": {"$ref": "#/$defs/money"},
+            "extensions": {"$ref": "#/$defs/extensions"}
+          }
+        },
+        "tax_transfers": {"type": ["array", "null"], "items": {"$ref": "#/$defs/tax"}},
+        "tax_withholdings": {"type": ["array", "null"], "items": {"$ref": "#/$defs/tax"}},
+        "line_items": {"type": ["array", "null"], "items": {"$ref": "#/$defs/lineItem"}},
+        "extensions": {"$ref": "#/$defs/extensions"}
+      }
+    }
+  }
+}
