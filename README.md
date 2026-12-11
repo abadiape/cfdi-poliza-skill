@@ -45,11 +45,29 @@ incomplete or unsupported for accounting. `mapper.py` validates it with
 Draft 2020-12 and format checking before mapping:
 
 ```text
-python -m pip install -r requirements.txt
-python scripts/mapper.py examples/ex01_estandar.json
+python scripts/mapper.py invoice.json
+python scripts/mapper.py invoice.json --chart accounts.csv
 python -m unittest discover -s tests
 ```
 
-CSV goes to stdout; errors and the balance report go to stderr. Unsupported or
-invalid inputs produce no CSV and a nonzero exit code. The old flat JSON input
-is intentionally no longer supported.
+CSV goes to stdout; errors and balance diagnostics go to stderr. Invalid or
+unsupported invoices produce no CSV and a nonzero exit code. The old flat
+JSON input is not supported. See [account configuration](references/cuentas.md).
+Output is illustrative: a professional must review accounts, tax treatment,
+payment and ERP import. PUE does not establish payment.
+
+The [contract fixtures](examples/contract/) include a withholding example
+that must be rejected and a hypothetical no-withholding variant that maps.
+They share a UUID because the latter is a what-if variant, not a second
+invoice; neither implies SAT validation or timbrado.
+
+## Batch
+
+From an empty output directory, run `python <path-to-scripts>/batch.py
+<path-to-invoice-json-directory>`. The script reads `*.json` in filename order
+and writes `polizas.csv` and `report.json` in the current directory; it refuses
+to overwrite either file. The report lists successful mappings, rejected files
+and UUIDs repeated within this batch. The first occurrence reserves a UUID
+even if mapping subsequently fails; missing UUIDs cannot be deduplicated.
+Exit status is nonzero if any invoice needs review. This is not a persistent
+duplicate check or an ERP import.

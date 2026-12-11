@@ -39,6 +39,9 @@ does not yet define contract, POD, claim or CV extraction.
    require review. For both PUE and PPD, the mapper credits the supplier
    payable account (Proveedores) and does not record any payment.
    PUE does not establish that payment occurred. Do not claim ERP import
-   compatibility, payment, SAT validation, or duplicate checking.
+   compatibility, payment, SAT validation, or global duplicate checking.
+   `scripts/batch.py` can flag duplicate UUIDs within a single local batch;
+   it does not check previous batches. The optional text-PDF helper described
+   in the README is separate from this JSON-only skill.
 
 See the synthetic inputs and generated outputs in [examples](examples/).

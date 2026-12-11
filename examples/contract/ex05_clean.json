@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "document_type": "invoice",
+  "source": {
+    "document_id": "ex05-clean-hypothetical",
+    "extractor": "synthetic what-if fixture; not extracted from supplied XML"
+  },
+  "invoice": {
+    "folio": "1025",
+    "series": "F",
+    "issue_date": "2026-12-11",
+    "issue_datetime": "2026-12-11T12:00:00",
+    "issuer": {"rfc": "XAXX010101000", "name": "JUAN PEREZ LOPEZ", "tax_regime": "626"},
+    "receiver": {
+      "rfc": "XEXX010101000",
+      "name": "EMPRESA RECEPTORA SA DE CV",
+      "tax_regime": "601",
+      "postal_code": "44100"
+    },
+    "cfdi": {
+      "version": "4.0",
+      "uuid": "550E8400-E29B-41D4-A716-446655440000",
+      "document_type": "I",
+      "payment_method": "PUE",
+      "payment_form": "03",
+      "usage": "G03"
+    },
+    "currency": "MXN",
+    "amounts": {"subtotal": "10000.00", "discount": "1000.00", "total": "10440.00"},
+    "tax_transfers": [{"code": "002", "amount": "1440.00", "base": "9000.00", "factor": "Tasa", "rate": "0.160000"}],
+    "tax_withholdings": [],
+    "line_items": [{
+      "description": "Servicios de consultoría de desarrollo de software",
+      "quantity": "1",
+      "unit_price": "10000.00",
+      "amount": "10000.00",
+      "discount": "1000.00",
+      "product_service_code": "80101500",
+      "unit_code": "E48"
+    }]
+  }
+}

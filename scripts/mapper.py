@@ -1,5 +1,6 @@
 """Map a supported normalized invoice to illustrative journal rows."""
 
+import argparse
 import csv
 import json
 import re
@@ -33,8 +34,32 @@ def validate_contract(document):
         raise MappingError(f"Invalid extraction contract: {details}")
 
 
-def map_one(document, num="0001"):
+def load_chart(path):
+    with open(path, encoding="utf-8-sig", newline="") as file:
+        reader = csv.DictReader(file)
+        if reader.fieldnames != ["key", "account"]:
+            raise MappingError("Chart must have exactly the headers key,account")
+        chart = {}
+        for row in reader:
+            if None in row or not row["key"] or not row["account"]:
+                raise MappingError("Chart rows must contain a key and account")
+            key, account = row["key"].strip(), row["account"].strip()
+            if key not in DEFAULTS or not account or key in chart:
+                raise MappingError(f"Invalid or duplicate chart key/account: {key}")
+            chart[key] = account
+    if set(chart) != set(DEFAULTS):
+        raise MappingError("Chart must define gasto, iva, ieps and prov exactly once")
+    return chart
+
+
+def map_one(document, num="0001", chart=None):
     validate_contract(document)
+    if chart is None:
+        chart = DEFAULTS
+    elif set(chart) != set(DEFAULTS) or any(
+        not isinstance(value, str) or not value.strip() for value in chart.values()
+    ):
+        raise MappingError("Chart must define nonempty gasto, iva, ieps and prov accounts")
     invoice = document["invoice"]
     cfdi = invoice["cfdi"]
     issuer = invoice["issuer"]
@@ -108,25 +133,27 @@ def map_one(document, num="0001"):
     def row(account, description, debit, credit, note=""):
         return common + [account, description, debit, credit] + trace + [note]
 
-    rows = [row(DEFAULTS["gasto"], f"Compra {folio}", expense, "")]
+    rows = [row(chart["gasto"], f"Compra {folio}", expense, "")]
     for code, account, label in (("002", "iva", "IVA"), ("003", "ieps", "IEPS")):
         if taxes[code] > 0:
-            rows.append(row(DEFAULTS[account], f"{label} {folio}", taxes[code], ""))
+            rows.append(row(chart[account], f"{label} {folio}", taxes[code], ""))
     note = ("PUE: verificar pago y cuenta" if method == "PUE"
             else "PPD provision, pendiente complemento")
-    rows.append(row(DEFAULTS["prov"], f"Proveedor {rfc}", "", total, note))
+    rows.append(row(chart["prov"], f"Proveedor {rfc}", "", total, note))
     return rows, {"ok": True, "debe": calculated, "haber": total, "tipo": tipo}
 
 
 def main(argv):
-    if len(argv) != 2:
-        print("Usage: python scripts/mapper.py INVOICE.json", file=sys.stderr)
-        return 2
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("invoice", help="Invoice contract JSON file")
+    parser.add_argument("--chart", help="CSV file with key,account columns")
+    args = parser.parse_args(argv[1:])
     try:
-        with open(argv[1], encoding="utf-8") as file:
+        chart = load_chart(args.chart) if args.chart else None
+        with open(args.invoice, encoding="utf-8") as file:
             document = json.load(file)
-        rows, report = map_one(document)
-    except (OSError, json.JSONDecodeError, MappingError) as exc:
+        rows, report = map_one(document, chart=chart)
+    except (OSError, UnicodeError, csv.Error, json.JSONDecodeError, MappingError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     writer = csv.writer(sys.stdout, lineterminator="\n")
