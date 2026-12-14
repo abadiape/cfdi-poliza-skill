@@ -23,6 +23,12 @@ does not yet define contract, POD, claim or CV extraction.
 
 For CFDI 4.0 XML, `python scripts/parse_cfdi_xml.py <file.xml>` emits contract JSON and rejects DOCTYPE/ENTITY declarations; it does not verify `Sello` or `Certificado`. An absent global discount in stamped XML is emitted as `"0.00"`; an absent concept discount remains `null`. XML document types T, P, and N are preserved and may be unsupported by the mapper.
 
+El mapper admite ingresos y egresos de compras con retenciones ISR/IVA y
+cuentas opcionales configurables; el XML conserva los UUID relacionados para
+la nota de egreso. T, P y N se rechazan explícitamente, y USD y traslados
+exentos sin importe siguen sin soporte. El procesamiento por lotes admite
+`--chart` y reporta el motivo de cada rechazo.
+
 ## Workflow
 
 1. Validate the JSON against the schema with format checking enabled. Unknown
@@ -38,8 +44,8 @@ For CFDI 4.0 XML, `python scripts/parse_cfdi_xml.py <file.xml>` emits contract J
    final póliza. Report the imbalance and the mapper output, and stop.
    Explain that the default accounts
    in [cuentas.md](references/cuentas.md), tax treatment, and payment status
-   require review. For both PUE and PPD, the mapper credits the supplier
-   payable account (Proveedores) and does not record any payment.
+   require review. For both PUE and PPD, an ingreso credits the supplier;
+   an egreso debits the supplier. Neither records a payment.
    PUE does not establish that payment occurred. Do not claim ERP import
    compatibility, payment, SAT validation, or global duplicate checking.
    `scripts/batch.py` can flag duplicate UUIDs within a single local batch;

@@ -40,15 +40,23 @@ changes require a new version and an explicit adapter.
 
 The schema permits incomplete extraction; schema validity does **not** imply
 accounting readiness. The current mapper additionally requires a folio, date,
-issuer RFC, CFDI type `I`, `PUE`/`PPD`, MXN, known subtotal, discount, total,
-and known document-level transfer and withholding lists. It rejects withholding,
-unsupported transfer codes, fractional cents, nonpositive totals and totals
-that do not reconcile exactly. Subtotal minus discount plus IVA and IEPS must
-equal total. A zero discount must be supported by the source, not assumed.
+issuer RFC, CFDI type `I` or `E`, `PUE`/`PPD`, MXN, known subtotal, discount,
+total, and known document-level transfer and withholding lists. It
+supports transfer codes `002` (IVA) and `003` (IEPS), and withholding codes
+`001` (ISR) and `002` (IVA). It rejects other codes, fractional cents,
+nonpositive totals and totals that do not reconcile exactly. Subtotal minus
+discount plus transfers minus withholdings must equal total. A zero discount
+must be supported by the source, not assumed.
 
 The mapper is a limited example, not a complete CFDI 4.0 validator. It does
 not verify line items against totals, SAT catalogs, tax rates, deductibility,
 tax eligibility, payment, duplicate UUIDs, cancellation, or ERP import
-compatibility. It produces a supplier credit for both methods; `PUE` is not
-evidence of payment. Defaults and all outputs require professional review.
+compatibility. Only MXN is supported; USD, exempt transfers without an amount,
+and other CFDI types remain unsupported. A zero-rate transfer with a known zero
+amount can be mapped, but general zero-rate tax treatment is not validated.
+Ingreso credits the supplier for both payment methods; egreso reverses the
+entry and debits the supplier. The mapper reads
+`extensions.parse_cfdi_xml.related_cfdi` only to annotate egreso supplier
+rows; it does not verify the relationship. `PUE` is not evidence of payment.
+Defaults and all outputs require professional review.
 Invoices outside this subset need another accounting rules implementation.

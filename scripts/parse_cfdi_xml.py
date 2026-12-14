@@ -268,9 +268,18 @@ def extract(data: bytes, filename: str) -> dict[str, object]:
         root, conceptos, impuestos, transfer_entries, withholding_entries
     )
 
+    related_groups = root.findall(tag(CFDI_NS, "CfdiRelacionados"))
+    related_cfdi = [
+        {"relation_type": attribute(group, "TipoRelacion"), "uuid": attribute(item, "UUID")}
+        for group in related_groups
+        for item in group.findall(tag(CFDI_NS, "CfdiRelacionado"))
+    ]
+
     return {
         "schema_version": "1.0.0",
         "document_type": "invoice",
+        **({"extensions": {"parse_cfdi_xml": {"related_cfdi": related_cfdi}}}
+           if related_groups else {}),
         "source": {
             "document_id": filename,
             "sha256": hashlib.sha256(data).hexdigest(),

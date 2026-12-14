@@ -7,10 +7,10 @@ import sys
 from pathlib import Path
 from uuid import UUID
 
-from mapper import HEADER, MappingError, map_one, validate_contract
+from mapper import HEADER, MappingError, load_chart, map_one, validate_contract
 
 
-def process(directory):
+def process(directory, chart=None):
     rows = []
     report = {"ok_count": 0, "review": [], "duplicate_uuids": []}
     seen = set()
@@ -30,7 +30,7 @@ def process(directory):
                     raise MappingError(f"Duplicate UUID in batch: {raw_uuid}")
                 # REVIEW: The first schema-valid occurrence reserves its UUID even if mapping fails.
                 seen.add(uuid)
-            mapped, _ = map_one(document, num=f"{report['ok_count'] + 1:04d}")
+            mapped, _ = map_one(document, num=f"{report['ok_count'] + 1:04d}", chart=chart)
             rows.extend(mapped)
             report["ok_count"] += 1
         except (OSError, UnicodeError, json.JSONDecodeError, MappingError) as exc:
@@ -41,6 +41,7 @@ def process(directory):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Directory containing invoice JSON files")
+    parser.add_argument("--chart", help="CSV file with key,account columns")
     args = parser.parse_args(argv)
     if not args.directory.is_dir():
         print(f"Error: not a directory: {args.directory}", file=sys.stderr)
@@ -51,7 +52,8 @@ def main(argv=None):
         print("Error: polizas.csv or report.json already exists in the working directory", file=sys.stderr)
         return 1
     try:
-        rows, report = process(args.directory)
+        chart = load_chart(args.chart) if args.chart else None
+        rows, report = process(args.directory, chart=chart)
         with csv_path.open("x", encoding="utf-8", newline="") as file:
             writer = csv.writer(file, lineterminator="\n")
             writer.writerow(HEADER)
@@ -59,12 +61,14 @@ def main(argv=None):
         with report_path.open("x", encoding="utf-8") as file:
             json.dump(report, file, ensure_ascii=False, indent=2)
             file.write("\n")
-    except (OSError, UnicodeError, csv.Error) as exc:
-        print(f"Error writing batch output: {exc}", file=sys.stderr)
+    except (OSError, UnicodeError, csv.Error, MappingError) as exc:
+        print(f"Error processing batch: {exc}", file=sys.stderr)
         return 1
     print(f"Mapped {report['ok_count']}; review {len(report['review'])}", file=sys.stderr)
     return 1 if report["review"] else 0
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(main())
