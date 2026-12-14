@@ -21,7 +21,7 @@ Never infer missing facts or claim that a PDF, RFC or UUID is authentic.
 The old flat JSON format is not supported. The contract is invoice-first; it
 does not yet define contract, POD, claim or CV extraction.
 
-For CFDI 4.0 XML, `python scripts/parse_cfdi_xml.py <file.xml>` emits contract JSON and rejects DOCTYPE/ENTITY declarations; it does not verify `Sello` or `Certificado`. An absent discount remains `null` in the output but contributes zero only to arithmetic consistency checks; XML document types T, P, and N are preserved and may be unsupported by the mapper.
+For CFDI 4.0 XML, `python scripts/parse_cfdi_xml.py <file.xml>` emits contract JSON and rejects DOCTYPE/ENTITY declarations; it does not verify `Sello` or `Certificado`. An absent global discount in stamped XML is emitted as `"0.00"`; an absent concept discount remains `null`. XML document types T, P, and N are preserved and may be unsupported by the mapper.
 
 ## Workflow
 

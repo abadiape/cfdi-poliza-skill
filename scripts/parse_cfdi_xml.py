@@ -1,10 +1,11 @@
-"""Extract CFDI 4.0 facts into contract 1.0.0 JSON.
+"""Extrae datos CFDI 4.0 al JSON del contrato 1.0.0.
 
-The XML signature (Sello/Certificado) is not verified, so this parser does
-not establish document authenticity. For arithmetic checks only, an absent
-CFDI discount contributes zero; the extracted JSON still records it as null.
-An Exento transfer without Importe likewise contributes zero to arithmetic
-checks while its extracted amount remains null.
+No se verifica la firma XML (Sello/Certificado) ni se establece autenticidad.
+En un CFDI timbrado, la ausencia de descuento global respalda que no existe y
+se emite "0.00"; en un concepto se conserva null y aporta cero a la aritmética.
+En PDF, la ausencia es incertidumbre real y la extracción conserva null.
+Un traslado Exento sin Importe aporta cero a las comprobaciones y conserva
+null en su importe extraído.
 """
 
 import argparse
@@ -155,9 +156,7 @@ def check_consistency(
                 attribute(concept, "Descuento"), f"Conceptos.Concepto[{index}].Descuento"
             )
             concept_discounts += value if value is not None else Decimal(0)
-    document_discount = decimal_value(
-        attribute(comprobante, "Descuento"), "Comprobante.Descuento"
-    )
+    document_discount = decimal_value(comprobante.get("Descuento"), "Comprobante.Descuento")
     effective_discount = document_discount if document_discount is not None else Decimal(0)
     if concept_discounts != effective_discount:
         raise InconsistentDataError(
@@ -166,7 +165,13 @@ def check_consistency(
         )
 
     if impuestos is None:
-        return
+        tax_nodes = {tag(CFDI_NS, name) for name in ("Impuestos", "Traslados", "Retenciones")}
+        if conceptos is not None and any(
+            concept.get("ObjetoImp") == "02"
+            or any(node.tag in tax_nodes for node in concept.iter())
+            for concept in conceptos.findall(tag(CFDI_NS, "Concepto"))
+        ):
+            raise InconsistentDataError("Conceptos declaran impuestos pero falta Impuestos global")
 
     def tax_sum(
         entries: list[dict[str, str | None]] | None, field: str
@@ -201,6 +206,14 @@ def check_consistency(
         )
 
     total = decimal_value(attribute(comprobante, "Total"), "Comprobante.Total")
+    if impuestos is None:
+        subtotal = required_amount(subtotal_text, "Comprobante.SubTotal")
+        total = required_amount(attribute(comprobante, "Total"), "Comprobante.Total")
+        if subtotal - effective_discount != total:
+            raise InconsistentDataError(
+                f"SubTotal {subtotal} - Descuento {effective_discount} "
+                f"does not equal Total {total}"
+            )
     if subtotal is not None and total is not None:
         if subtotal - effective_discount + transfer_total - withholding_total != total:
             raise InconsistentDataError(
@@ -286,8 +299,9 @@ def extract(data: bytes, filename: str) -> dict[str, object]:
                 "subtotal": decimal_string(
                     attribute(root, "SubTotal"), "Comprobante.SubTotal"
                 ),
-                "discount": decimal_string(
-                    attribute(root, "Descuento"), "Comprobante.Descuento"
+                "discount": (
+                    "0.00" if root.get("Descuento") is None
+                    else decimal_string(root.get("Descuento"), "Comprobante.Descuento")
                 ),
                 "total": decimal_string(attribute(root, "Total"), "Comprobante.Total"),
             },
