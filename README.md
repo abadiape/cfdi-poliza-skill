@@ -68,11 +68,18 @@ python -m unittest discover -s tests
 CSV goes to stdout; errors and balance diagnostics go to stderr. Invalid or
 unsupported invoices produce no CSV and a nonzero exit code. The old flat
 JSON input is not supported. See [account configuration](references/cuentas.md).
+La salida CSV y los diagnósticos del mapper usan UTF-8.
 Output is illustrative: a professional must review accounts, tax treatment,
 payment and ERP import. PUE does not establish payment.
 
+El mapper admite ingresos y egresos de compras y retenciones ISR/IVA; las
+cuentas de retención opcionales se configuran con `--chart`. Los CFDI
+relacionados extraídos del XML se anotan en el proveedor de los egresos.
+Los tipos T, P y N se rechazan con su motivo; USD y los traslados exentos sin
+importe siguen sin soporte, y la tasa cero no implica validación fiscal.
+
 The [contract fixtures](examples/contract/) include a withholding example
-that must be rejected and a hypothetical no-withholding variant that maps.
+and a hypothetical no-withholding variant that maps.
 They share a UUID because the latter is a what-if variant, not a second
 invoice; neither implies SAT validation or timbrado.
 
@@ -86,3 +93,6 @@ and UUIDs repeated within this batch. The first occurrence reserves a UUID
 even if mapping subsequently fails; missing UUIDs cannot be deduplicated.
 Exit status is nonzero if any invoice needs review. This is not a persistent
 duplicate check or an ERP import.
+
+Para un catálogo personalizado, agrega `--chart accounts.csv`; el reporte
+incluye el motivo textual de cada archivo rechazado.

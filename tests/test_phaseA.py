@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "scripts"
 PYTHON = sys.executable
 sys.path.insert(0, str(SCRIPTS))
-from mapper import MappingError, map_one
+from mapper import map_one
 
 LINES = [
     "FACTURA CFDI 4.0 - DOCUMENTO SINTETICO PARA DEMO SIN VALOR FISCAL",
@@ -133,7 +133,7 @@ class PhaseATests(unittest.TestCase):
             self.assertEqual(mapped.stdout, "")
             self.assertIn("withholdings", mapped.stderr)
 
-    def test_xml_example_withholdings_are_rejected(self):
+    def test_xml_example_withholdings_are_mapped(self):
         document = json.loads((ROOT / "examples" / "ex01_estandar.json").read_text(encoding="utf-8"))
         invoice = document["invoice"]
         invoice["amounts"] = {"subtotal": "10000.00", "discount": "1000.00", "total": "9367.50"}
@@ -146,11 +146,12 @@ class PhaseATests(unittest.TestCase):
             path = Path(directory) / "withholding.json"
             path.write_text(json.dumps(document), encoding="utf-8")
             mapped = run("mapper.py", path)
-            self.assertNotEqual(mapped.returncode, 0)
-            self.assertEqual(mapped.stdout, "")
-            self.assertIn("withholdings", mapped.stderr)
+            self.assertEqual(mapped.returncode, 0, mapped.stderr)
+            rows = list(csv.DictReader(io.StringIO(mapped.stdout)))
+            self.assertEqual({row["Cuenta"] for row in rows},
+                             {"6000-001", "1190-001", "2140-001", "2145-001", "2010-001"})
 
-    def test_negative_contract_fixture_rejects_withholdings(self):
+    def test_contract_fixture_maps_withholdings(self):
         path = ROOT / "examples" / "contract" / "ex04_retenciones_negative.json"
         document = json.loads(path.read_text(encoding="utf-8"))
         invoice = document["invoice"]
@@ -161,8 +162,11 @@ class PhaseATests(unittest.TestCase):
             - sum(Decimal(tax["amount"]) for tax in invoice["tax_withholdings"]),
             Decimal(invoice["amounts"]["total"]),
         )
-        with self.assertRaisesRegex(MappingError, "withholdings"):
-            map_one(document)
+        rows, report = map_one(document)
+        self.assertEqual(report["debe"], Decimal("10440.00"))
+        self.assertEqual(report["haber"], Decimal("10440.00"))
+        self.assertEqual({row[4] for row in rows},
+                         {"6000-001", "1190-001", "2140-001", "2145-001", "2010-001"})
 
     def test_clean_contract_fixture_maps_balanced(self):
         path = ROOT / "examples" / "contract" / "ex05_clean.json"

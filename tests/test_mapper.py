@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from mapper import MappingError, SCHEMA_PATH, main, map_one
+from mapper import MappingError, SCHEMA_PATH, load_chart, main, map_one
 
 
 def example(name="ex01_estandar.json"):
@@ -22,6 +22,32 @@ def example(name="ex01_estandar.json"):
 
 
 class MapperTests(unittest.TestCase):
+    def test_chart_optional_withholdings_and_invalid_keys(self):
+        base = "key,account\ngasto,A1\niva,A2\nieps,A3\nprov,A4\n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "chart.csv"
+            path.write_text(base, encoding="utf-8")
+            chart = load_chart(path)
+            self.assertEqual((chart["ret_isr"], chart["ret_iva"]), ("2140-001", "2145-001"))
+            path.write_text(base + "ret_isr,R1\nret_iva,R2\n", encoding="utf-8")
+            chart = load_chart(path)
+            doc = example()
+            doc["invoice"]["tax_withholdings"] = [
+                {"code": "001", "amount": "0.40"},
+                {"code": "001", "amount": "0.60"},
+                {"code": "002", "amount": "2.00"},
+            ]
+            doc["invoice"]["amounts"]["total"] = "15715.00"
+            rows, report = map_one(doc, chart=chart)
+            self.assertEqual([(row[4], row[7]) for row in rows if row[4] in ("R1", "R2")],
+                             [("R2", Decimal("2.00")), ("R1", Decimal("1.00"))])
+            self.assertEqual(report["debe"], report["haber"])
+            for extra in ("otro,X\n", "ret_isr,R1\n", "gasto,X\n", "ret_isr,\nret_iva,R2\n"):
+                with self.subTest(extra=extra):
+                    path.write_text(base + extra, encoding="utf-8")
+                    with self.assertRaises(MappingError):
+                        load_chart(path)
+
     def test_schema_and_examples(self):
         with SCHEMA_PATH.open(encoding="utf-8") as file:
             Draft202012Validator.check_schema(json.load(file))
@@ -60,7 +86,6 @@ class MapperTests(unittest.TestCase):
             ("unknown withholdings", lambda i: i.update(tax_withholdings=None)),
             ("unknown method", lambda i: i["cfdi"].update(payment_method=None)),
             ("foreign currency", lambda i: i.update(currency="USD")),
-            ("credit note", lambda i: i["cfdi"].update(document_type="E")),
             ("withholding", lambda i: i.update(tax_withholdings=[{"code": "001", "amount": "1.00"}])),
             ("unknown tax", lambda i: i.update(tax_transfers=[{"code": None, "amount": "1.00"}])),
             ("other tax", lambda i: i.update(tax_transfers=[{"code": "001", "amount": "1.00"}])),
