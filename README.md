@@ -37,9 +37,11 @@ Para CFDI 4.0, `python scripts/parse_cfdi_xml.py factura.xml > invoice.json`
 genera datos del contrato 1.0.0 y calcula SHA-256 del archivo. Rechaza XML
 malformado, versiones distintas de 4.0 y cualquier declaración DOCTYPE/ENTITY;
 no verifica `Sello` ni `Certificado`. Los importes se conservan como cadenas
-decimales. Un `Descuento` ausente se emite como `null`; solo para las
-comprobaciones aritméticas se considera cero, conforme a la semántica opcional
-de CFDI 4.0. El mapper aún rechaza descuentos desconocidos. Los tipos T, P y N
+decimales. En un CFDI 4.0 timbrado, la ausencia de `Descuento` global respalda
+que no hay descuento, por lo que se emite `"0.00"`; los descuentos ausentes en
+conceptos siguen como `null`. En la ruta PDF, `extract_simple.py` sigue
+emitiendo `null` si falta, pues allí existe incertidumbre real. El timbre no
+demuestra autenticidad: no se verifica la firma. Los tipos T, P y N
 se representan en `invoice.cfdi.document_type`, aunque el mapper puede no
 soportarlos. Un traslado `Exento` sin `Importe` conserva `amount: null` y aporta
 cero solo a las comprobaciones aritméticas.

@@ -1,9 +1,12 @@
+import csv
 import hashlib
+import io
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
@@ -56,7 +59,7 @@ def replace_last(data: bytes, old: bytes, new: bytes) -> bytes:
 
 class XmlParserTests(unittest.TestCase):
     def test_valid_fixtures_validate_and_round_trip_to_mapper(self):
-        mapped = {"02": True, "10": True}
+        mapped = {"01", "02", "03", "05", "08", "10"}
         for number in range(1, 14):
             name = next(XML_DIR.glob(f"{number:02d}_*.xml")).name
             path = XML_DIR / name
@@ -80,9 +83,16 @@ class XmlParserTests(unittest.TestCase):
                     )
 
                 mapped_result = run_mapper(document)
-                if mapped.get(f"{number:02d}", False):
+                if f"{number:02d}" in mapped:
                     self.assertEqual(mapped_result.returncode, 0, mapped_result.stderr)
                     self.assertNotEqual(mapped_result.stdout, "")
+                    if number in (1, 8):
+                        rows = list(csv.DictReader(io.StringIO(mapped_result.stdout)))
+                        debit = sum((Decimal(row["Debe"]) for row in rows if row["Debe"]), Decimal(0))
+                        credit = sum((Decimal(row["Haber"]) for row in rows if row["Haber"]), Decimal(0))
+                        expected_total = Decimal("11600.00" if number == 1 else "3000.00")
+                        self.assertEqual(debit, expected_total)
+                        self.assertEqual(credit, expected_total)
                 else:
                     self.assertNotEqual(mapped_result.returncode, 0)
                     self.assertEqual(mapped_result.stdout, "")
@@ -139,17 +149,58 @@ class XmlParserTests(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertIn(message, result.stderr)
 
-    def test_absent_discount_is_null_but_arithmetic_uses_zero(self):
+    def test_absent_global_discount_is_zero_but_concept_discount_is_null(self):
         path = next(XML_DIR.glob("01_*.xml"))
         result = run_parser(path)
         self.assertEqual(result.returncode, 0, result.stderr)
         document = json.loads(result.stdout)
-        self.assertIsNone(document["invoice"]["amounts"]["discount"])
+        self.assertEqual(document["invoice"]["amounts"]["discount"], "0.00")
         self.assertIsNone(document["invoice"]["line_items"][0]["discount"])
 
         incorrect = run_parser(next(XML_DIR.glob("90_*.xml")))
         self.assertEqual(incorrect.returncode, 3)
         self.assertEqual(incorrect.stdout, "")
+
+    def test_discount_values_are_preserved(self):
+        invoice_02 = json.loads(run_parser(next(XML_DIR.glob("02_*.xml"))).stdout)["invoice"]
+        self.assertEqual(invoice_02["amounts"]["discount"], "1000.00")
+        invoice_10 = json.loads(run_parser(next(XML_DIR.glob("10_*.xml"))).stdout)["invoice"]
+        self.assertEqual(invoice_10["amounts"]["discount"], "100.00")
+        self.assertIsNone(invoice_10["line_items"][0]["discount"])
+        self.assertEqual(invoice_10["line_items"][1]["discount"], "100.00")
+
+    def test_without_document_taxes_consistency(self):
+        source = next(XML_DIR.glob("11_*.xml")).read_bytes()
+        result = run_parser_bytes(source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        invoice = json.loads(result.stdout)["invoice"]
+        self.assertIsNone(invoice["tax_transfers"])
+        self.assertIsNone(invoice["tax_withholdings"])
+
+        incorrect = source.replace(b' Total="0.00"', b' Total="1.00"', 1)
+        result = run_parser_bytes(incorrect)
+        self.assertEqual(result.returncode, 3)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("0.00", result.stderr)
+        self.assertIn("1.00", result.stderr)
+
+        cases = {
+            "ObjetoImp 02": source.replace(b'ObjetoImp="01"', b'ObjetoImp="02"', 1),
+            **{
+                node: source.replace(
+                    b"</cfdi:Concepto>",
+                    f"<cfdi:{node}/></cfdi:Concepto>".encode("ascii"),
+                    1,
+                )
+                for node in ("Impuestos", "Traslados", "Retenciones")
+            },
+        }
+        for label, data in cases.items():
+            with self.subTest(case=label):
+                result = run_parser_bytes(data)
+                self.assertEqual(result.returncode, 3)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("Conceptos declaran impuestos pero falta Impuestos global", result.stderr)
 
     def test_document_and_concept_discount_consistency(self):
         source = next(XML_DIR.glob("02_*.xml")).read_bytes()
