@@ -96,8 +96,10 @@ class XmlParserTests(unittest.TestCase):
                 self.assertEqual(actual[0], [
                     "TipoPoliza", "NumPoliza", "Fecha", "ConceptoGeneral", "Cuenta",
                     "ConceptoMov", "Debe", "Haber", "UUID", "Folio", "RFC", "Nota",
+                    "Moneda", "TipoCambio", "ImporteOriginal",
                 ])
-                self.assertEqual(actual[1:], expected)
+                self.assertEqual([row[:12] for row in actual[1:]], expected)
+                self.assertTrue(all(row[12:] == ["", "", ""] for row in actual[1:]))
 
     def test_retention_and_egreso_exact_rows(self):
         for number, expected in (
@@ -141,7 +143,8 @@ class XmlParserTests(unittest.TestCase):
                     + [supplier_note if fields[0] == "2010-001" else ""]
                     for fields in expected
                 ]
-                self.assertEqual([list(row.values()) for row in rows], expected_rows)
+                self.assertEqual([list(row.values())[:12] for row in rows], expected_rows)
+                self.assertTrue(all(list(row.values())[12:] == ["", "", ""] for row in rows))
                 self.assertEqual(
                     sum((Decimal(row["Debe"]) for row in rows if row["Debe"]), Decimal(0)),
                     sum((Decimal(row["Haber"]) for row in rows if row["Haber"]), Decimal(0)),
@@ -223,7 +226,7 @@ class XmlParserTests(unittest.TestCase):
             self.assertNotIn("discount", result.stderr)
             self.assertNotIn("payment_method", result.stderr)
 
-        for number, message in ((7, "Only MXN"), (9, "amount is unknown")):
+        for number, message in ((7, "Moneda no soportada: EUR"), (9, "amount is unknown")):
             result = run_mapper(self.parsed_fixture(number))
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(message, result.stderr)
@@ -271,7 +274,7 @@ class XmlParserTests(unittest.TestCase):
             report = json.loads((root / "report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["ok_count"], 2)
             self.assertEqual(len(report["review"]), 2)
-            self.assertIn("07.json: Only MXN", report["review"][0]["error"])
+            self.assertIn("07.json: Moneda no soportada: EUR", report["review"][0]["error"])
             self.assertIn("11.json: Tipo de comprobante no soportado", report["review"][1]["error"])
             with (root / "polizas.csv").open(encoding="utf-8", newline="") as file:
                 rows = list(csv.DictReader(file))

@@ -105,7 +105,7 @@ class MapperTests(unittest.TestCase):
                 self.assertEqual(sum(r[6] for r in rows if isinstance(r[6], Decimal)),
                                  sum(r[7] for r in rows if isinstance(r[7], Decimal)))
                 if "ppd" in name:
-                    self.assertIn("pendiente", rows[-1][-1])
+                    self.assertIn("pendiente", rows[-1][11])
                 if "ieps" in name:
                     self.assertTrue(any(row[4] == "1185-001" for row in rows))
 
@@ -187,7 +187,11 @@ class MapperTests(unittest.TestCase):
                     encoding="utf-8", newline=""
                 ) as file:
                     expected = list(csv.reader(file))
-                self.assertEqual(list(csv.reader(io.StringIO(result.stdout))), expected)
+                actual = list(csv.reader(io.StringIO(result.stdout)))
+                self.assertEqual([row[:12] for row in actual], [row[:12] for row in expected])
+                self.assertEqual(actual, expected)
+                self.assertEqual(actual[0][12:], ["Moneda", "TipoCambio", "ImporteOriginal"])
+                self.assertTrue(all(row[12:] == ["", "", ""] for row in actual[1:]))
 
 
 if __name__ == "__main__":

@@ -10,7 +10,7 @@ from uuid import UUID
 from mapper import HEADER, MappingError, load_chart, map_one, validate_contract
 
 
-def process(directory, chart=None):
+def process(directory, chart=None, fx_rate=None):
     rows = []
     report = {"ok_count": 0, "review": [], "duplicate_uuids": []}
     seen = set()
@@ -30,9 +30,19 @@ def process(directory, chart=None):
                     raise MappingError(f"Duplicate UUID in batch: {raw_uuid}")
                 # REVIEW: The first schema-valid occurrence reserves its UUID even if mapping fails.
                 seen.add(uuid)
-            mapped, _ = map_one(document, num=f"{report['ok_count'] + 1:04d}", chart=chart)
+            selected_rate = None if invoice["currency"] == "MXN" else fx_rate
+            mapped, mapping_report = map_one(
+                document, num=f"{report['ok_count'] + 1:04d}", chart=chart,
+                fx_rate=selected_rate,
+            )
             rows.extend(mapped)
             report["ok_count"] += 1
+            if invoice["currency"] == "USD":
+                report.setdefault("usd", []).append({
+                    "file": path.name,
+                    "exchange_rate": mapping_report["exchange_rate"],
+                    "exchange_rate_source": mapping_report["exchange_rate_source"],
+                })
         except (OSError, UnicodeError, json.JSONDecodeError, MappingError) as exc:
             report["review"].append({"folio": folio, "error": f"{path.name}: {exc}"})
     return rows, report
@@ -42,6 +52,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Directory containing invoice JSON files")
     parser.add_argument("--chart", help="CSV file with key,account columns")
+    parser.add_argument("--fx-rate", help="Manual USD to MXN exchange rate")
     args = parser.parse_args(argv)
     if not args.directory.is_dir():
         print(f"Error: not a directory: {args.directory}", file=sys.stderr)
@@ -53,7 +64,7 @@ def main(argv=None):
         return 1
     try:
         chart = load_chart(args.chart) if args.chart else None
-        rows, report = process(args.directory, chart=chart)
+        rows, report = process(args.directory, chart=chart, fx_rate=args.fx_rate)
         with csv_path.open("x", encoding="utf-8", newline="") as file:
             writer = csv.writer(file, lineterminator="\n")
             writer.writerow(HEADER)

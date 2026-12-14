@@ -6,7 +6,7 @@ import json
 import re
 import sys
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from pathlib import Path
 from uuid import UUID
 
@@ -16,7 +16,8 @@ SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "invoice-extr
 DEFAULTS = {"gasto": "6000-001", "iva": "1190-001", "ieps": "1185-001", "prov": "2010-001"}
 DEFAULTS_OPTIONAL = {"ret_isr": "2140-001", "ret_iva": "2145-001"}
 HEADER = ["TipoPoliza", "NumPoliza", "Fecha", "ConceptoGeneral", "Cuenta",
-          "ConceptoMov", "Debe", "Haber", "UUID", "Folio", "RFC", "Nota"]
+          "ConceptoMov", "Debe", "Haber", "UUID", "Folio", "RFC", "Nota",
+          "Moneda", "TipoCambio", "ImporteOriginal"]
 
 
 class MappingError(ValueError):
@@ -99,7 +100,58 @@ def related_uuids(document):
     return result
 
 
-def map_one(document, num="0001", chart=None):
+def parse_fx_rate(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]{1,6})?", value):
+        raise MappingError("TipoCambio inválido: debe ser numérico con hasta 6 decimales")
+    rate = Decimal(value)
+    if rate <= 0:
+        raise MappingError("TipoCambio debe ser mayor que cero")
+    return rate
+
+
+def exchange_rate(document, manual_rate):
+    invoice = document["invoice"]
+    currency = invoice["currency"]
+    if currency not in ("MXN", "USD"):
+        raise MappingError(f"Moneda no soportada: {currency}. Solo se soportan MXN y USD")
+    invoice_rate = invoice.get("exchange_rate")
+    xml_namespace = document.get("extensions", {}).get("parse_cfdi_xml", {})
+    xml_rate = xml_namespace.get("exchange_rate")
+    if invoice_rate is not None and xml_rate is not None:
+        try:
+            if not isinstance(xml_rate, str):
+                raise InvalidOperation
+            matches = Decimal(invoice_rate) == Decimal(xml_rate)
+        except InvalidOperation as exc:
+            raise MappingError("TipoCambio inválido en extensions.parse_cfdi_xml") from exc
+        if not matches:
+            raise MappingError("Tipos de cambio contradictorios entre invoice y extensions")
+    cfdi_rate = xml_rate if xml_rate is not None else invoice_rate
+    if currency == "MXN":
+        if manual_rate is not None:
+            raise MappingError("--fx-rate no aplica a facturas en MXN")
+        if cfdi_rate is not None and parse_fx_rate(cfdi_rate) != 1:
+            raise MappingError("TipoCambio distinto de 1 es incoherente para MXN")
+        return None, None, None
+    if manual_rate is not None:
+        rate = parse_fx_rate(manual_rate)
+        source = "manual"
+    else:
+        if cfdi_rate is None:
+            raise MappingError("USD requiere TipoCambio (CFDI 4.0) o --fx-rate")
+        rate = parse_fx_rate(cfdi_rate)
+        if rate == 1:
+            raise MappingError("TipoCambio 1 es sospechoso para USD; use --fx-rate si es correcto")
+        source = "cfdi"
+    rate_text = format(rate, "f")
+    if "." in rate_text:
+        rate_text = rate_text.rstrip("0").rstrip(".")
+    integer, _, fraction = rate_text.partition(".")
+    rate_text = integer + "." + fraction.ljust(4, "0")
+    return rate, rate_text, source
+
+
+def map_one(document, num="0001", chart=None, fx_rate=None):
     validate_contract(document)
     chart = complete_chart(DEFAULTS if chart is None else chart)
     invoice = document["invoice"]
@@ -141,15 +193,14 @@ def map_one(document, num="0001", chart=None):
         raise MappingError("issuer.rfc has an invalid RFC structure")
     if cfdi["payment_method"] not in ("PUE", "PPD"):
         raise MappingError("Only PUE and PPD payment methods are supported")
-    if invoice["currency"] != "MXN":
-        raise MappingError("Only MXN invoices are supported; currency conversion is not implemented")
+    rate, rate_text, rate_source = exchange_rate(document, fx_rate)
 
     def money(value, name):
         if value is None:
             raise MappingError(f"{name} is unknown")
         amount = Decimal(value)
         if amount != amount.quantize(Decimal("0.01")):
-            raise MappingError(f"{name} must be representable in MXN cents")
+            raise MappingError(f"{name} must be representable in {invoice['currency']} cents")
         return amount
 
     subtotal = money(amounts["subtotal"], "subtotal")
@@ -173,6 +224,29 @@ def map_one(document, num="0001", chart=None):
     if calculated != total:
         raise MappingError(f"Total mismatch: calculated {calculated} vs {total}")
 
+    original_expense = expense
+    original_taxes = taxes.copy()
+    original_withholdings = withholdings.copy()
+    original_total = total
+    difference = Decimal("0")
+    if rate is not None:
+        with localcontext() as context:
+            context.prec = max(80, len(rate.as_tuple().digits) + 60)
+
+            def convert(value):
+                return (value * rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+            expense = convert(expense)
+            taxes = {code: convert(value) for code, value in taxes.items()}
+            withholdings = {code: convert(value) for code, value in withholdings.items()}
+            gross = expense + sum(taxes.values())
+            total = gross - sum(withholdings.values())
+            difference = total - convert(original_total)
+            components = [original_expense, *original_taxes.values(), *original_withholdings.values()]
+            count = sum(value != 0 for value in components)
+            if abs(difference) > Decimal("0.02") * count:
+                raise MappingError("Diferencia de redondeo excesiva")
+
     folio = invoice["folio"]
     rfc = issuer["rfc"]
     uuid = cfdi["uuid"] or ""
@@ -184,52 +258,67 @@ def map_one(document, num="0001", chart=None):
     common = [tipo, num, invoice["issue_date"], cg]
     trace = [uuid, folio, rfc]
 
-    def row(account, description, debit, credit, note=""):
-        return common + [account, description, debit, credit] + trace + [note]
+    def row(account, description, debit, credit, note="", original=None):
+        extra = (["USD", rate_text, format(original.quantize(Decimal("0.01")), ".2f")]
+                 if rate is not None else ["", "", ""])
+        return common + [account, description, debit, credit] + trace + [note] + extra
 
-    retention_note = "; Retenciones: verificar entero al SAT" if any(withholdings.values()) else ""
+    retention_note = "; Retenciones: verificar entero al SAT" if any(original_withholdings.values()) else ""
+    fx_note = ""
+    if rate is not None:
+        if difference:
+            fx_note += f"; Redondeo vs total×TC: {difference:+.2f}"
+        fx_note += f"; USD @ {rate_text} ({rate_source})"
     is_egreso = document_type == "E"
     if is_egreso:
         note = "Egreso: revisar aplicación contra CFDI relacionado"
         related = related_uuids(document)
         if related:
             note += ": " + ";".join(related)
-        note += retention_note
-        rows = [row(chart["prov"], f"Proveedor {rfc}", total, "", note)]
+        note += retention_note + fx_note
+        rows = [row(chart["prov"], f"Proveedor {rfc}", total, "", note, original_total)]
     else:
-        rows = [row(chart["gasto"], f"Compra {folio}", expense, "")]
+        rows = [row(chart["gasto"], f"Compra {folio}", expense, "", original=original_expense)]
 
     if is_egreso:
         for code, account, label in (("002", "ret_iva", "IVA"), ("001", "ret_isr", "ISR")):
-            if withholdings[code] > 0:
-                rows.append(row(chart[account], f"{label} retenido {folio}", withholdings[code], ""))
-        rows.append(row(chart["gasto"], f"Devolución/descuento {folio}", "", expense))
+            if original_withholdings[code] > 0:
+                rows.append(row(chart[account], f"{label} retenido {folio}", withholdings[code], "",
+                                original=original_withholdings[code]))
+        rows.append(row(chart["gasto"], f"Devolución/descuento {folio}", "", expense,
+                        original=original_expense))
 
     for code, account, label in (("002", "iva", "IVA"), ("003", "ieps", "IEPS")):
-        if taxes[code] > 0:
+        if original_taxes[code] > 0:
             rows.append(row(chart[account], f"{label} {folio}",
-                            "" if is_egreso else taxes[code], taxes[code] if is_egreso else ""))
+                            "" if is_egreso else taxes[code], taxes[code] if is_egreso else "",
+                            original=original_taxes[code]))
     if not is_egreso:
         for code, account, label in (("002", "ret_iva", "IVA"), ("001", "ret_isr", "ISR")):
-            if withholdings[code] > 0:
-                rows.append(row(chart[account], f"{label} retenido {folio}", "", withholdings[code]))
+            if original_withholdings[code] > 0:
+                rows.append(row(chart[account], f"{label} retenido {folio}", "", withholdings[code],
+                                original=original_withholdings[code]))
         note = ("PUE: verificar pago y cuenta" if method == "PUE"
                 else "PPD provision, pendiente complemento")
-        note += retention_note
-        rows.append(row(chart["prov"], f"Proveedor {rfc}", "", total, note))
-    return rows, {"ok": True, "debe": gross, "haber": gross, "tipo": tipo}
+        note += retention_note + fx_note
+        rows.append(row(chart["prov"], f"Proveedor {rfc}", "", total, note, original_total))
+    report = {"ok": True, "debe": gross, "haber": gross, "tipo": tipo}
+    if rate is not None:
+        report.update(exchange_rate=rate_text, exchange_rate_source=rate_source)
+    return rows, report
 
 
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("invoice", help="Invoice contract JSON file")
     parser.add_argument("--chart", help="CSV file with key,account columns")
+    parser.add_argument("--fx-rate", help="Manual USD to MXN exchange rate")
     args = parser.parse_args(argv[1:])
     try:
         chart = load_chart(args.chart) if args.chart else None
         with open(args.invoice, encoding="utf-8") as file:
             document = json.load(file)
-        rows, report = map_one(document, chart=chart)
+        rows, report = map_one(document, chart=chart, fx_rate=args.fx_rate)
     except (OSError, UnicodeError, csv.Error, json.JSONDecodeError, MappingError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

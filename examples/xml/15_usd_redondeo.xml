@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="F" Folio="115" Fecha="2026-03-10T09:30:00" SubTotal="0.04" Moneda="USD" TipoCambio="17.3333" Total="0.05" TipoDeComprobante="I" MetodoPago="PUE" FormaPago="03">
+  <cfdi:Emisor Rfc="EKU9003173C9" Nombre="ESCUELA KEMPER URGATE" RegimenFiscal="601"/>
+  <cfdi:Receptor Rfc="XAXX010101000" Nombre="CLIENTE DE PRUEBA SA DE CV" DomicilioFiscalReceptor="44100" RegimenFiscalReceptor="601" UsoCFDI="G03"/>
+  <cfdi:Conceptos><cfdi:Concepto ClaveProdServ="80101500" Cantidad="1" ClaveUnidad="E48" Descripcion="Redondeo sintetico" ValorUnitario="0.04" Importe="0.04" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="0.04" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="0.01"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto></cfdi:Conceptos>
+  <cfdi:Impuestos TotalImpuestosTrasladados="0.01"><cfdi:Traslados><cfdi:Traslado Base="0.04" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="0.01"/></cfdi:Traslados></cfdi:Impuestos>
+  <cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="A1B2C3D4-0000-4000-8000-000000000015"/></cfdi:Complemento>
+</cfdi:Comprobante>
