@@ -40,7 +40,7 @@ changes require a new version and an explicit adapter.
 
 The schema permits incomplete extraction; schema validity does **not** imply
 accounting readiness. The current mapper additionally requires a folio, date,
-issuer RFC, CFDI type `I` or `E`, `PUE`/`PPD`, MXN, known subtotal, discount,
+issuer RFC, CFDI type `I` or `E`, `PUE`/`PPD`, MXN or USD, known subtotal, discount,
 total, and known document-level transfer and withholding lists. It
 supports transfer codes `002` (IVA) and `003` (IEPS), and withholding codes
 `001` (ISR) and `002` (IVA). It rejects other codes, fractional cents,
@@ -51,8 +51,17 @@ must be supported by the source, not assumed.
 The mapper is a limited example, not a complete CFDI 4.0 validator. It does
 not verify line items against totals, SAT catalogs, tax rates, deductibility,
 tax eligibility, payment, duplicate UUIDs, cancellation, or ERP import
-compatibility. Only MXN is supported; USD, exempt transfers without an amount,
-and other CFDI types remain unsupported. A zero-rate transfer with a known zero
+compatibility. Other currencies, exempt transfers without an amount, and other
+CFDI types remain unsupported. USD requires a positive exchange rate from the
+CFDI or a manual override; conflicting extracted rates are rejected. Components
+are converted separately to MXN and rounded to cents using ROUND_HALF_UP;
+supplier payable is their signed sum and any difference from the directly
+converted total is disclosed. The CSV preserves each row's original USD
+amount, rate and currency. In batch, a manual rate applies only to USD.
+There is no payment exchange difference, REP complement, balance revaluation,
+DOF rate verification, or support for importing services from abroad. The CFDI
+rate may differ from the rate required by accounting.
+A zero-rate transfer with a known zero
 amount can be mapped without an IVA row, but its tax treatment is not
 validated. An exempt IVA transfer without an amount is rejected; the mapper
 does not validate the tax factor.

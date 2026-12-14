@@ -75,14 +75,24 @@ payment and ERP import. PUE does not establish payment.
 El mapper admite ingresos y egresos de compras y retenciones ISR/IVA; las
 cuentas de retención opcionales se configuran con `--chart`. Los CFDI
 relacionados extraídos del XML se anotan en el proveedor de los egresos.
-Los tipos T, P y N se rechazan con su motivo; USD y los traslados exentos sin
-importe siguen sin soporte, y la tasa cero no implica validación fiscal.
+Los tipos T, P y N se rechazan con su motivo; las monedas distintas de MXN/USD
+y los traslados exentos sin importe siguen sin soporte, y la tasa cero no
+implica validación fiscal.
 El concepto general de egresos comienza con `EGR` y la nota del proveedor
 advierte verificar el entero al SAT cuando existen retenciones positivas.
 Los errores del catálogo identifican la clave y, cuando es posible, la línea;
 las cuentas son ilustrativas y deben corresponder al catálogo del cliente.
 IVA a tasa cero con importe cero no genera renglón de IVA; el mapper no valida
 el factor fiscal y rechaza el exento sin importe.
+
+Las facturas y egresos USD se convierten por componente a MXN con redondeo
+`ROUND_HALF_UP`, usando el tipo de cambio del CFDI o `--fx-rate 17.25`; el
+tipo del CFDI puede diferir del utilizado por contabilidad. Las columnas
+finales `Moneda`, `TipoCambio` e `ImporteOriginal` registran la moneda, tasa e
+importe USD de cada renglón y permanecen vacías en MXN. Se informa cualquier
+diferencia frente a convertir el total directamente. No se verifica el TC
+contra el DOF ni se realizan revaluaciones, diferencias al pagar, complementos
+REP o importación de servicios del extranjero.
 
 The [contract fixtures](examples/contract/) include a withholding example
 and a hypothetical no-withholding variant that maps.
@@ -101,4 +111,6 @@ Exit status is nonzero if any invoice needs review. This is not a persistent
 duplicate check or an ERP import.
 
 Para un catálogo personalizado, agrega `--chart accounts.csv`; el reporte
-incluye el motivo textual de cada archivo rechazado.
+incluye el motivo textual de cada archivo rechazado y, en `usd`, el tipo de
+cambio y origen de cada USD aceptado. En lotes `--fx-rate` solo se aplica a
+USD y se ignora para MXN; en el mapper individual se rechaza para MXN.

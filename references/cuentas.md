@@ -28,3 +28,9 @@ Usa `python scripts/mapper.py invoice.json --chart accounts.csv` o
 faltantes, duplicadas, desconocidas o vacías y catálogos con solo una de las
 dos claves de retención. La selección de cuentas, deducibilidad, acreditamiento
 y formato de importación al ERP requieren revisión.
+
+Para USD se convierte cada componente a MXN con el tipo de cambio del CFDI o
+`--fx-rate`; el tipo del CFDI puede diferir del usado por contabilidad. Las
+columnas `Moneda`, `TipoCambio` e `ImporteOriginal` identifican los importes
+originales USD y quedan vacías para MXN. En lotes `--fx-rate` solo afecta USD;
+no se calculan diferencias cambiarias al pagar ni revaluaciones de saldos.

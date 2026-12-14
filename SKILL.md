@@ -25,8 +25,8 @@ For CFDI 4.0 XML, `python scripts/parse_cfdi_xml.py <file.xml>` emits contract J
 
 El mapper admite ingresos y egresos de compras con retenciones ISR/IVA y
 cuentas opcionales configurables; el XML conserva los UUID relacionados para
-la nota de egreso. T, P y N se rechazan explícitamente, y USD y traslados
-exentos sin importe siguen sin soporte. El procesamiento por lotes admite
+la nota de egreso. T, P y N se rechazan explícitamente, y las monedas distintas
+de MXN/USD y los traslados exentos sin importe siguen sin soporte. El procesamiento por lotes admite
 `--chart` y reporta el motivo de cada rechazo.
 Los egresos usan `EGR` en el concepto general; las retenciones positivas
 añaden una nota para verificar el entero al SAT. Los errores del catálogo
@@ -34,6 +34,13 @@ identifican claves y líneas cuando es posible; las cuentas son ilustrativas
 y deben corresponder al catálogo del cliente. El IVA a tasa cero con importe
 cero no genera renglón de IVA y no se valida su tratamiento fiscal; el exento
 sin importe se rechaza y no se valida el factor fiscal.
+
+Las facturas y egresos USD se convierten por componente a MXN usando el TC del
+CFDI o `--fx-rate`, con redondeo a centavos; el TC del CFDI puede diferir del
+de contabilidad. Las columnas `Moneda`, `TipoCambio` e `ImporteOriginal`
+registran datos USD y quedan vacías para MXN. En lotes el TC manual solo se
+aplica a USD; no se valida contra el DOF ni se calculan revaluaciones,
+diferencias al pagar, complementos REP o importaciones de servicios extranjeros.
 
 ## Workflow
 

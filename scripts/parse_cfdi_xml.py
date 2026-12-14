@@ -274,12 +274,16 @@ def extract(data: bytes, filename: str) -> dict[str, object]:
         for group in related_groups
         for item in group.findall(tag(CFDI_NS, "CfdiRelacionado"))
     ]
+    xml_extension = {}
+    if related_groups:
+        xml_extension["related_cfdi"] = related_cfdi
+    if "TipoCambio" in root.attrib:
+        xml_extension["exchange_rate"] = root.attrib["TipoCambio"]
 
     return {
         "schema_version": "1.0.0",
         "document_type": "invoice",
-        **({"extensions": {"parse_cfdi_xml": {"related_cfdi": related_cfdi}}}
-           if related_groups else {}),
+        **({"extensions": {"parse_cfdi_xml": xml_extension}} if xml_extension else {}),
         "source": {
             "document_id": filename,
             "sha256": hashlib.sha256(data).hexdigest(),
