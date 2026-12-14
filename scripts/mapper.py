@@ -43,23 +43,39 @@ def load_chart(path):
             raise MappingError("Chart must have exactly the headers key,account")
         chart = {}
         for row in reader:
-            if None in row or not row["key"] or not row["account"]:
-                raise MappingError("Chart rows must contain a key and account")
-            key, account = row["key"].strip(), row["account"].strip()
-            if (key not in DEFAULTS and key not in DEFAULTS_OPTIONAL) or not account or key in chart:
-                raise MappingError(f"Invalid or duplicate chart key/account: {key}")
+            line = f"línea {reader.line_num}"
+            key = (row["key"] or "").strip()
+            if not key:
+                raise MappingError(f"{line}: clave vacía")
+            if None in row:
+                raise MappingError(f"{line}: columnas adicionales para la clave {key}")
+            if key not in DEFAULTS and key not in DEFAULTS_OPTIONAL:
+                raise MappingError(f"{line}: clave desconocida: {key}")
+            if key in chart:
+                raise MappingError(f"{line}: clave duplicada: {key}")
+            account = (row["account"] or "").strip()
+            if not account:
+                raise MappingError(f"{line}: cuenta vacía para la clave {key}")
             chart[key] = account
     return complete_chart(chart)
 
 
 def complete_chart(chart):
     keys = set(chart)
-    if keys not in (set(DEFAULTS), set(DEFAULTS) | set(DEFAULTS_OPTIONAL)) or any(
-        not isinstance(value, str) or not value.strip() for value in chart.values()
-    ):
+    for key, value in chart.items():
+        if key not in DEFAULTS and key not in DEFAULTS_OPTIONAL:
+            raise MappingError(f"clave desconocida: {key}")
+        if not isinstance(value, str) or not value.strip():
+            raise MappingError(f"cuenta vacía o inválida para la clave {key}")
+    missing = [key for key in DEFAULTS if key not in keys]
+    if missing:
+        raise MappingError("Falta la cuenta obligatoria: " + ", ".join(missing))
+    missing_optional = set(DEFAULTS_OPTIONAL) - keys
+    if len(missing_optional) == 1:
+        key = missing_optional.pop()
         raise MappingError(
-            "Chart must define nonempty gasto, iva, ieps and prov accounts, "
-            "with both ret_isr and ret_iva or neither"
+            f"Falta la cuenta opcional {key} "
+            "(deben proporcionarse ret_isr y ret_iva juntas)"
         )
     return {**DEFAULTS_OPTIONAL, **chart}
 
@@ -163,19 +179,22 @@ def map_one(document, num="0001", chart=None):
     method = cfdi["payment_method"]
     tipo = ("Diario-Egreso" if document_type == "E" else
             "Diario" if method == "PUE" else "Diario-Provision-PPD")
-    cg = f"FAC {folio} {(issuer['name'] or '')[:40]} {cfdi['payment_form'] or ''}".strip()
+    prefix = "EGR" if document_type == "E" else "FAC"
+    cg = f"{prefix} {folio} {(issuer['name'] or '')[:40]} {cfdi['payment_form'] or ''}".strip()
     common = [tipo, num, invoice["issue_date"], cg]
     trace = [uuid, folio, rfc]
 
     def row(account, description, debit, credit, note=""):
         return common + [account, description, debit, credit] + trace + [note]
 
+    retention_note = "; Retenciones: verificar entero al SAT" if any(withholdings.values()) else ""
     is_egreso = document_type == "E"
     if is_egreso:
         note = "Egreso: revisar aplicación contra CFDI relacionado"
         related = related_uuids(document)
         if related:
             note += ": " + ";".join(related)
+        note += retention_note
         rows = [row(chart["prov"], f"Proveedor {rfc}", total, "", note)]
     else:
         rows = [row(chart["gasto"], f"Compra {folio}", expense, "")]
@@ -196,6 +215,7 @@ def map_one(document, num="0001", chart=None):
                 rows.append(row(chart[account], f"{label} retenido {folio}", "", withholdings[code]))
         note = ("PUE: verificar pago y cuenta" if method == "PUE"
                 else "PPD provision, pendiente complemento")
+        note += retention_note
         rows.append(row(chart["prov"], f"Proveedor {rfc}", "", total, note))
     return rows, {"ok": True, "debe": gross, "haber": gross, "tipo": tipo}
 

@@ -53,7 +53,9 @@ not verify line items against totals, SAT catalogs, tax rates, deductibility,
 tax eligibility, payment, duplicate UUIDs, cancellation, or ERP import
 compatibility. Only MXN is supported; USD, exempt transfers without an amount,
 and other CFDI types remain unsupported. A zero-rate transfer with a known zero
-amount can be mapped, but general zero-rate tax treatment is not validated.
+amount can be mapped without an IVA row, but its tax treatment is not
+validated. An exempt IVA transfer without an amount is rejected; the mapper
+does not validate the tax factor.
 Ingreso credits the supplier for both payment methods; egreso reverses the
 entry and debits the supplier. The mapper reads
 `extensions.parse_cfdi_xml.related_cfdi` only to annotate egreso supplier
