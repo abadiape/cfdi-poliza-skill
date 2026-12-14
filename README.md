@@ -77,6 +77,12 @@ cuentas de retención opcionales se configuran con `--chart`. Los CFDI
 relacionados extraídos del XML se anotan en el proveedor de los egresos.
 Los tipos T, P y N se rechazan con su motivo; USD y los traslados exentos sin
 importe siguen sin soporte, y la tasa cero no implica validación fiscal.
+El concepto general de egresos comienza con `EGR` y la nota del proveedor
+advierte verificar el entero al SAT cuando existen retenciones positivas.
+Los errores del catálogo identifican la clave y, cuando es posible, la línea;
+las cuentas son ilustrativas y deben corresponder al catálogo del cliente.
+IVA a tasa cero con importe cero no genera renglón de IVA; el mapper no valida
+el factor fiscal y rechaza el exento sin importe.
 
 The [contract fixtures](examples/contract/) include a withholding example
 and a hypothetical no-withholding variant that maps.

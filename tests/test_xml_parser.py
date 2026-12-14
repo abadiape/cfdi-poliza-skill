@@ -123,14 +123,39 @@ class XmlParserTests(unittest.TestCase):
                     [(row["Cuenta"], row["ConceptoMov"], row["Debe"], row["Haber"])
                      for row in rows], expected
                 )
+                folio = str(100 + number)
+                tipo = "Diario" if number == 4 else "Diario-Egreso"
+                prefix = "FAC" if number == 4 else "EGR"
+                common = [tipo, "0001", "2026-03-10",
+                          f"{prefix} {folio} ESCUELA KEMPER URGATE 03"]
+                trace = [f"A1B2C3D4-0000-4000-8000-{number:012d}",
+                         folio, "EKU9003173C9"]
+                supplier_note = (
+                    "PUE: verificar pago y cuenta; Retenciones: verificar entero al SAT"
+                    if number == 4 else
+                    "Egreso: revisar aplicación contra CFDI relacionado: "
+                    "A1B2C3D4-0000-4000-8000-000000000001"
+                )
+                expected_rows = [
+                    common + list(fields) + trace
+                    + [supplier_note if fields[0] == "2010-001" else ""]
+                    for fields in expected
+                ]
+                self.assertEqual([list(row.values()) for row in rows], expected_rows)
                 self.assertEqual(
                     sum((Decimal(row["Debe"]) for row in rows if row["Debe"]), Decimal(0)),
                     sum((Decimal(row["Haber"]) for row in rows if row["Haber"]), Decimal(0)),
                 )
                 if number == 4:
                     self.assertIn("debe=11600.00 haber=11600.00", result.stderr)
+                    self.assertEqual({row["ConceptoGeneral"] for row in rows},
+                                     {"FAC 104 ESCUELA KEMPER URGATE 03"})
+                    self.assertEqual(rows[-1]["Nota"],
+                                     "PUE: verificar pago y cuenta; Retenciones: verificar entero al SAT")
                 else:
                     self.assertEqual({row["TipoPoliza"] for row in rows}, {"Diario-Egreso"})
+                    self.assertEqual({row["ConceptoGeneral"] for row in rows},
+                                     {"EGR 106 ESCUELA KEMPER URGATE 03"})
                     self.assertEqual(
                         document["extensions"]["parse_cfdi_xml"]["related_cfdi"],
                         [{"relation_type": "01", "uuid": "A1B2C3D4-0000-4000-8000-000000000001"}],
@@ -140,6 +165,7 @@ class XmlParserTests(unittest.TestCase):
     def test_egreso_with_withholdings_and_related_uuid_validation(self):
         document = self.parsed_fixture(4)
         document["invoice"]["cfdi"]["document_type"] = "E"
+        document["extensions"] = self.parsed_fixture(6)["extensions"]
         result = run_mapper(document)
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = list(csv.DictReader(io.StringIO(result.stdout)))
@@ -150,12 +176,29 @@ class XmlParserTests(unittest.TestCase):
              ("1190-001", "", "1600.00")],
         )
         self.assertIn("debe=11600.00 haber=11600.00", result.stderr)
+        self.assertEqual(
+            rows[0]["Nota"],
+            "Egreso: revisar aplicación contra CFDI relacionado: "
+            "A1B2C3D4-0000-4000-8000-000000000001; Retenciones: verificar entero al SAT",
+        )
+        self.assertTrue(all(row["ConceptoGeneral"].startswith("EGR 104 ") for row in rows))
 
         document["extensions"] = {"parse_cfdi_xml": {"related_cfdi": [{"uuid": "invalid"}]}}
         invalid = run_mapper(document)
         self.assertNotEqual(invalid.returncode, 0)
         self.assertEqual(invalid.stdout, "")
         self.assertIn("Invalid UUID", invalid.stderr)
+
+    def test_zero_withholding_does_not_add_supplier_note(self):
+        for kind in ("I", "E"):
+            document = self.parsed_fixture(1)
+            document["invoice"]["cfdi"]["document_type"] = kind
+            document["invoice"]["tax_withholdings"] = [{"code": "001", "amount": "0.00"}]
+            result = run_mapper(document)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = list(csv.DictReader(io.StringIO(result.stdout)))
+            supplier = next(row for row in rows if row["Cuenta"] == "2010-001")
+            self.assertNotIn("Retenciones:", supplier["Nota"])
 
     def test_withholding_validation_and_type_priority(self):
         for change, message in (
@@ -249,7 +292,8 @@ class XmlParserTests(unittest.TestCase):
                 capture_output=True, text=True, encoding="utf-8", cwd=root,
             )
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Invalid or duplicate chart key/account", result.stderr)
+            self.assertIn("clave desconocida: otro", result.stderr)
+            self.assertIn("línea 6", result.stderr)
             self.assertFalse((root / "polizas.csv").exists())
             self.assertFalse((root / "report.json").exists())
 

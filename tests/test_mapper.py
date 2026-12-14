@@ -48,6 +48,50 @@ class MapperTests(unittest.TestCase):
                     with self.assertRaises(MappingError):
                         load_chart(path)
 
+    def test_chart_errors_identify_key_and_csv_line(self):
+        base = "key,account\ngasto,A1\niva,A2\nieps,A3\nprov,A4\n"
+        cases = (
+            (base + "ret_isr,R1\n", ("ret_iva", "juntas")),
+            (base + "ret_iva,R2\n", ("ret_isr", "juntas")),
+            (base + "gasto,X\n", ("gasto", "duplicada", "línea 6")),
+            (base + "otro,X\n", ("otro", "desconocida", "línea 6")),
+            (base.replace("iva,A2\n", ""), ("iva", "obligatoria")),
+            (base.replace("iva,A2\n", "iva, \n"), ("iva", "vacía", "línea 3")),
+            (base + ",X\n", ("clave", "vacía", "línea 6")),
+            (base + "ret_isr\n", ("ret_isr", "vacía", "línea 6")),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "chart.csv"
+            for content, expected in cases:
+                with self.subTest(content=content):
+                    path.write_text(content, encoding="utf-8")
+                    with self.assertRaises(MappingError) as error:
+                        load_chart(path)
+                    for part in expected:
+                        self.assertIn(part, str(error.exception))
+                    if content == base + "ret_isr,R1\n":
+                        self.assertEqual(
+                            str(error.exception),
+                            "Falta la cuenta opcional ret_iva "
+                            "(deben proporcionarse ret_isr y ret_iva juntas)",
+                        )
+
+    def test_map_one_chart_errors_identify_key(self):
+        cases = (
+            ({"gasto": "A1", "iva": "A2", "ieps": "A3"}, ("prov", "obligatoria")),
+            ({"gasto": "A1", "iva": "", "ieps": "A3", "prov": "A4"}, ("iva", "vacía")),
+            ({"gasto": "A1", "iva": "A2", "ieps": "A3", "prov": "A4",
+              "ret_isr": "R1"}, ("ret_iva", "juntas")),
+            ({"gasto": "A1", "iva": "A2", "ieps": "A3", "prov": "A4",
+              "otro": "X"}, ("otro", "desconocida")),
+        )
+        for chart, expected in cases:
+            with self.subTest(chart=chart):
+                with self.assertRaises(MappingError) as error:
+                    map_one(example(), chart=chart)
+                for part in expected:
+                    self.assertIn(part, str(error.exception))
+
     def test_schema_and_examples(self):
         with SCHEMA_PATH.open(encoding="utf-8") as file:
             Draft202012Validator.check_schema(json.load(file))

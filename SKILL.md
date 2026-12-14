@@ -28,6 +28,12 @@ cuentas opcionales configurables; el XML conserva los UUID relacionados para
 la nota de egreso. T, P y N se rechazan explícitamente, y USD y traslados
 exentos sin importe siguen sin soporte. El procesamiento por lotes admite
 `--chart` y reporta el motivo de cada rechazo.
+Los egresos usan `EGR` en el concepto general; las retenciones positivas
+añaden una nota para verificar el entero al SAT. Los errores del catálogo
+identifican claves y líneas cuando es posible; las cuentas son ilustrativas
+y deben corresponder al catálogo del cliente. El IVA a tasa cero con importe
+cero no genera renglón de IVA y no se valida su tratamiento fiscal; el exento
+sin importe se rechaza y no se valida el factor fiscal.
 
 ## Workflow
 

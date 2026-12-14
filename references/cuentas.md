@@ -5,6 +5,8 @@ Las cuentas predeterminadas son ilustrativas: `6000-001` gasto, `1190-001` IVA,
 `2145-001` IVA retenido por pagar. En ingresos PUE y PPD se acredita al
 proveedor; en egresos se invierte el asiento. PUE no demuestra el pago y no se
 genera movimiento bancario ni complemento de pago.
+Estas cuentas ilustrativas deben corresponder al catálogo del cliente; los
+renglones de retención usan cuentas de pasivo por enterar.
 
 El [`accounts.csv`](../accounts.csv) incluido es editable. Un CSV UTF-8 debe
 contener las cuatro claves obligatorias, una vez cada una; opcionalmente puede
