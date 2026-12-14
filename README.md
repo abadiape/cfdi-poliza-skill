@@ -31,6 +31,19 @@ unknown-code withholding and rejected by the mapper. Verify the complete
 document and evidence manually: regex matching does not establish that the PDF
 or tax summaries are authentic, complete or correctly classified.
 
+## Entrada XML
+
+Para CFDI 4.0, `python scripts/parse_cfdi_xml.py factura.xml > invoice.json`
+genera datos del contrato 1.0.0 y calcula SHA-256 del archivo. Rechaza XML
+malformado, versiones distintas de 4.0 y cualquier declaración DOCTYPE/ENTITY;
+no verifica `Sello` ni `Certificado`. Los importes se conservan como cadenas
+decimales. Un `Descuento` ausente se emite como `null`; solo para las
+comprobaciones aritméticas se considera cero, conforme a la semántica opcional
+de CFDI 4.0. El mapper aún rechaza descuentos desconocidos. Los tipos T, P y N
+se representan en `invoice.cfdi.document_type`, aunque el mapper puede no
+soportarlos. Un traslado `Exento` sin `Importe` conserva `amount: null` y aporta
+cero solo a las comprobaciones aritméticas.
+
 Alternatively use an external extractor such as
 [llm-harness-lite](https://github.com/abadiape/llm-harness-lite) and normalize
 its output to the same contract. Its document example reads embedded PDF text;
